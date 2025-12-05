@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Patient Registration</title>
+	<!-- External CSS -->
+	<link rel="stylesheet" href="style.css">
+	<!-- External JavaScript -->
+	<script src="main.js" defer></script>
+</head>
+<body>
+
+	<div class="container">
+		<button class="toggle-theme" id="themeToggle">🌙</button>
+		<h2>Patient Registration Form</h2>
+		
+		<!-- Patient Type Selection -->
+		<div class="patient-type-group">
+			<button type="button" class="patient-type-btn active" data-type="new">
+				👤 New Patient
+			</button>
+			<button type="button" class="patient-type-btn" data-type="followup">
+				🔄 Follow-up Patient
+			</button>
+		</div>
+
+		<form id="registrationForm" autocomplete="off">
+			
+			<!-- New Patient Form (Initially Visible) -->
+			<div id="new-patient-form">
+				<div class="form-group">
+					<span class="icon">👤</span>
+					<input type="text" id="name" name="name" placeholder=" " required />
+					<label for="name">Full Name</label>
+				</div>
+
+				<div class="form-group">
+					<span class="icon">🎂</span>
+					<input type="number" id="age" name="age" placeholder=" " required min="0" max="100" oninput="if(this.value > 100) this.value = 100; if(this.value < 0) this.value = 0;"/>
+					<label for="age">Age</label>
+				</div>          
+
+				<div class="form-group">
+					<span class="icon">📞</span>
+					<input type="tel" id="phone" name="phone" placeholder=" " required maxlength="10" oninput="this.value = this.value.replace(/[^0-9]/g, '')" />
+					<label for="phone">Phone Number (10 digits)</label>
+				</div>
+
+				<div class="form-group">
+					<span class="icon">💉</span>
+					<select id="procedure" name="procedure" required>
+						<option value="" disabled selected hidden>Select a procedure</option>
+						<option value="Dental Cleaning">Dental Cleaning</option>
+						<option value="Root Canal">Root Canal</option>
+						<option value="Teeth Whitening">Teeth Whitening</option>
+						<option value="Braces Consultation">Braces Consultation</option>
+					</select>
+				</div>
+
+				<div class="form-group">
+					<span class="icon">👨‍⚕️</span>
+					<select id="doctor" name="doctor" required>
+						<option value="" disabled selected hidden>Select a doctor</option>
+						<option value="Dr. Ahmed Hassen">Dr. Ahmed Hassen</option>
+						<option value="Dr. Romissa Ibrahim">Dr. Romissa Ibrahim</option>
+						<option value="Dr. Donia">Dr. Donia</option>
+						<option value="Dr. Mahmoud Eglan">Dr. Mahmoud Eglan</option>
+					</select>
+				</div>
+
+				<div class="form-group">
+					<span class="icon">👨‍💼</span>
+					<select id="assignedBy" name="assignedBy" required>
+						<option value="" disabled selected hidden>Select who assigned</option>
+						<option value="Hend">Hend</option>
+						<option value="Rana">Rana</option>
+						<option value="Habiba">Habiba</option>
+						<option value="Zeinab">Zeinab</option>
+					</select>
+				</div>
+
+				<div class="form-group">
+					<span class="icon">💰</span>
+					<input type="number" id="payment" name="payment" placeholder=" " required min="0" step="0.01" />
+					<label for="payment">Amount Paid</label>
+					<span class="currency-label">EGP</span>
+				</div>
+
+				<div class="form-group">
+					<span class="icon">📝</span>
+					<textarea id="operationDetails" name="operationDetails" placeholder=" " rows="3" required></textarea>
+					<label for="operationDetails">Operation Details / Notes</label>
+				</div>
+
+				<div class="form-group">
+					<span class="icon">🌐</span>
+					<select id="from" name="from" required>
+						<option value="" disabled selected hidden>Where did you hear about us?</option>
+						<option value="Facebook">Facebook</option>
+						<option value="Instagram">Instagram</option>
+						<option value="Friend">Friend</option>
+						<option value="Google">Google</option>
+						<option value="Visit">Visit</option>
+						<option value="Walking">Walking</option>
+					</select>
+				</div>
+			</div>
+
+			<!-- Follow-up Patient Search Section -->
+			<div id="followup-patient-form" class="search-section">
+				<div class="form-group">
+					<span class="icon">🔍</span>
+					<input type="tel" id="searchPhone" name="searchPhone" placeholder=" " maxlength="10" oninput="this.value = this.value.replace(/[^0-9]/g, '')" />
+					<label for="searchPhone">Enter Phone Number to Search (10 digits)</label>
+				</div>
+
+				<div class="button-group">
+					<button type="button" class="btn-search" id="searchBtn">
+						🔍 Search Patient
+					</button>
+				</div>
+
+				<div id="patientInfo" class="patient-info-box">
+					<h3>Patient Found</h3>
+					<div id="patientDetails"></div>
+					<p>You can update any information below before submitting.</p>
+				</div>
+			</div>
+
+			<!-- Submit Buttons -->
+			<div class="button-group">
+				<button type="submit" class="btn-submit" id="submitBtn">Submit</button>
+				<button type="button" class="btn-secondary" id="resetBtn">Reset Form</button>
+			</div>
+		</form>
+	</div>
+
+</body>
+</html>

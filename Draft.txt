@@ -1,0 +1,553 @@
+// ============================================
+// PATIENT REGISTRATION SYSTEM - GOOGLE APPS SCRIPT
+// ============================================
+
+// Main entry point for GET requests
+function doGet(e) {
+  try {
+    return handleRequest(e);
+  } catch (error) {
+    return createErrorResponse(error);
+  }
+}
+
+// Main entry point for POST requests
+function doPost(e) {
+  try {
+    return handleRequest(e);
+  } catch (error) {
+    return createErrorResponse(error);
+  }
+}
+
+// Handle all incoming requests
+function handleRequest(e) {
+  try {
+    var params = e.parameter;
+    var action = params.action;
+    
+    // Route requests based on action parameter
+    if (action === "search") {
+      return searchPatient(params.phone);
+    } else {
+      return savePatientData(params);
+    }
+    
+  } catch (error) {
+    return createErrorResponse(error);
+  }
+}
+
+// ============================================
+// PATIENT SEARCH FUNCTION
+// ============================================
+
+function searchPatient(phone) {
+  try {
+    // Open the spreadsheet
+    var spreadsheet = openSpreadsheet();
+    
+    // Search in All Patients sheet
+    var allPatientsSheet = spreadsheet.getSheetByName('All Patients');
+    
+    // If sheet doesn't exist, return error
+    if (!allPatientsSheet) {
+      return createJSONResponse({ 
+        error: true, 
+        message: "No patients database found" 
+      });
+    }
+    
+    // Get all data from the sheet
+    var data = allPatientsSheet.getDataRange().getValues();
+    
+    // Search for patient by phone number (column 4)
+    // Start from bottom to get most recent record
+    for (var i = data.length - 1; i >= 1; i--) {
+      var row = data[i];
+      var rowPhone = row[3]; // Phone is in column D (index 3)
+      
+      // Check if phone matches
+      if (rowPhone && rowPhone.toString().trim() === phone.toString().trim()) {
+        // Found patient - return their data
+        var patient = {
+          name: row[1] || '',
+          age: row[2] || '',
+          phone: row[3] || '',
+          procedure: row[4] || '',
+          doctor: row[5] || '',
+          assignedBy: row[6] || '',
+          payment: row[7] || '',
+          operationDetails: row[8] || '',
+          from: row[9] || '',
+          lastVisit: row[0] ? formatDate(row[0]) : '',
+          success: true
+        };
+        
+        return createJSONResponse(patient);
+      }
+    }
+    
+    // Patient not found
+    return createJSONResponse({ 
+      error: true, 
+      message: "Patient not found with phone: " + phone,
+      suggestion: "Please check the phone number or register as new patient"
+    });
+    
+  } catch (error) {
+    return createErrorResponse(error);
+  }
+}
+
+// ============================================
+// PATIENT DATA SAVE FUNCTION
+// ============================================
+
+function savePatientData(params) {
+  try {
+    // Extract all parameters from the request
+    var name = params.name || '';
+    var age = params.age || '';
+    var phone = params.phone || '';
+    var procedure = params.procedure || '';
+    var doctor = params.doctor || '';
+    var assignedBy = params.assignedBy || '';
+    var payment = parseFloat(params.payment) || 0;
+    var operationDetails = params.operationDetails || '';
+    var from = params.from || '';
+    var isFollowUp = params.isFollowUp === "true";
+    var timestamp = new Date();
+    
+    // Validate required fields
+    if (!name || !phone || !doctor) {
+      return createJSONResponse({
+        error: true,
+        message: "Missing required fields: Name, Phone, and Doctor are required"
+      });
+    }
+    
+    // Open the spreadsheet
+    var spreadsheet = openSpreadsheet();
+    
+    // 1. Save to specific doctor's sheet
+    var doctorSheet = saveToDoctorSheet(spreadsheet, doctor, {
+      timestamp: timestamp,
+      name: name,
+      age: age,
+      phone: phone,
+      procedure: procedure,
+      doctor: doctor,
+      assignedBy: assignedBy,
+      payment: payment,
+      operationDetails: operationDetails,
+      from: from
+    });
+    
+    // 2. Save to All Patients sheet
+    var allPatientsSheet = saveToAllPatientsSheet(spreadsheet, {
+      timestamp: timestamp,
+      name: name,
+      age: age,
+      phone: phone,
+      procedure: procedure,
+      doctor: doctor,
+      assignedBy: assignedBy,
+      payment: payment,
+      operationDetails: operationDetails,
+      from: from
+    });
+    
+    // Return success response
+    return createJSONResponse({
+      success: true,
+      message: isFollowUp ? "Patient visit updated successfully" : "New patient registered successfully",
+      doctor: doctor,
+      timestamp: formatDate(timestamp),
+      sheetsUpdated: [doctor, 'All Patients'],
+      data: {
+        name: name,
+        age: age,
+        phone: phone,
+        procedure: procedure,
+        doctor: doctor
+      }
+    });
+    
+  } catch (error) {
+    return createErrorResponse(error);
+  }
+}
+
+// ============================================
+// SHEET MANAGEMENT FUNCTIONS
+// ============================================
+
+// Open the main spreadsheet
+function openSpreadsheet() {
+  try {
+    // ⚠️ IMPORTANT: REPLACE WITH YOUR SPREADSHEET ID ⚠️
+    var SPREADSHEET_ID = '1kFyShiL9JAFcaGo8-TMwyTWMQHw8PfxUpFsz5ZH1LSU';
+    
+    // Alternative: Get active spreadsheet (if script is bound to sheet)
+    // var spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    
+    var spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+    
+    if (!spreadsheet) {
+      throw new Error("Cannot open spreadsheet. Check the ID and permissions.");
+    }
+    
+    return spreadsheet;
+    
+  } catch (error) {
+    throw new Error("Failed to open spreadsheet: " + error.message);
+  }
+}
+
+// Save data to specific doctor's sheet
+function saveToDoctorSheet(spreadsheet, doctorName, data) {
+  try {
+    // Get or create the doctor's sheet
+    var sheet = spreadsheet.getSheetByName(doctorName);
+    
+    if (!sheet) {
+      // Create new sheet for the doctor
+      sheet = spreadsheet.insertSheet(doctorName);
+      
+      // Set up headers
+      var headers = [
+        ['Timestamp', 'Name', 'Age', 'Phone', 'Procedure', 
+         'Doctor', 'Assigned By', 'Payment (EGP)', 
+         'Operation Details', 'Source']
+      ];
+      
+      sheet.getRange(1, 1, 1, 10).setValues(headers);
+      
+      // Format the header row
+      var headerRange = sheet.getRange(1, 1, 1, 10);
+      headerRange.setFontWeight('bold');
+      headerRange.setBackground('#007bff'); // Blue
+      headerRange.setFontColor('white');
+      
+      // Set column widths
+      sheet.setColumnWidth(1, 180);  // Timestamp
+      sheet.setColumnWidth(2, 150);  // Name
+      sheet.setColumnWidth(3, 80);   // Age
+      sheet.setColumnWidth(4, 130);  // Phone
+      sheet.setColumnWidth(5, 150);  // Procedure
+      sheet.setColumnWidth(6, 150);  // Doctor
+      sheet.setColumnWidth(7, 120);  // Assigned By
+      sheet.setColumnWidth(8, 120);  // Payment
+      sheet.setColumnWidth(9, 250);  // Operation Details
+      sheet.setColumnWidth(10, 120); // Source
+      
+      Logger.log('Created new sheet for: ' + doctorName);
+    }
+    
+    // Prepare data row
+    var newRow = [
+      data.timestamp,           // Timestamp
+      data.name,               // Name
+      data.age,                // Age
+      data.phone,              // Phone
+      data.procedure,          // Procedure
+      data.doctor,             // Doctor
+      data.assignedBy,         // Assigned By
+      data.payment,            // Payment
+      data.operationDetails,   // Operation Details
+      data.from                // Source
+    ];
+    
+    // Find next empty row
+    var lastRow = sheet.getLastRow();
+    var targetRow = lastRow + 1;
+    
+    // Insert data
+    sheet.getRange(targetRow, 1, 1, 10).setValues([newRow]);
+    
+    // Format the new row
+    formatDataRow(sheet, targetRow);
+    
+    Logger.log('Data saved to ' + doctorName + "'s sheet at row " + targetRow);
+    
+    return sheet;
+    
+  } catch (error) {
+    throw new Error("Failed to save to doctor sheet: " + error.message);
+  }
+}
+
+// Save data to All Patients sheet
+function saveToAllPatientsSheet(spreadsheet, data) {
+  try {
+    // Get or create All Patients sheet
+    var sheet = spreadsheet.getSheetByName('All Patients');
+    
+    if (!sheet) {
+      // Create All Patients sheet
+      sheet = spreadsheet.insertSheet('All Patients');
+      
+      // Set up headers
+      var headers = [
+        ['Timestamp', 'Name', 'Age', 'Phone', 'Procedure', 
+         'Doctor', 'Assigned By', 'Payment (EGP)', 
+         'Operation Details', 'Source']
+      ];
+      
+      sheet.getRange(1, 1, 1, 10).setValues(headers);
+      
+      // Format the header row
+      var headerRange = sheet.getRange(1, 1, 1, 10);
+      headerRange.setFontWeight('bold');
+      headerRange.setBackground('#28a745'); // Green for All Patients
+      headerRange.setFontColor('white');
+      
+      // Set column widths (wider for master sheet)
+      sheet.setColumnWidth(1, 180);  // Timestamp
+      sheet.setColumnWidth(2, 150);  // Name
+      sheet.setColumnWidth(3, 80);   // Age
+      sheet.setColumnWidth(4, 130);  // Phone
+      sheet.setColumnWidth(5, 150);  // Procedure
+      sheet.setColumnWidth(6, 150);  // Doctor
+      sheet.setColumnWidth(7, 120);  // Assigned By
+      sheet.setColumnWidth(8, 120);  // Payment
+      sheet.setColumnWidth(9, 300);  // Operation Details (wider)
+      sheet.setColumnWidth(10, 120); // Source
+      
+      Logger.log('Created All Patients sheet');
+    }
+    
+    // Prepare data row
+    var newRow = [
+      data.timestamp,           // Timestamp
+      data.name,               // Name
+      data.age,                // Age
+      data.phone,              // Phone
+      data.procedure,          // Procedure
+      data.doctor,             // Doctor
+      data.assignedBy,         // Assigned By
+      data.payment,            // Payment
+      data.operationDetails,   // Operation Details
+      data.from                // Source
+    ];
+    
+    // Find next empty row
+    var lastRow = sheet.getLastRow();
+    var targetRow = lastRow + 1;
+    
+    // Insert data
+    sheet.getRange(targetRow, 1, 1, 10).setValues([newRow]);
+    
+    // Format the new row
+    formatDataRow(sheet, targetRow);
+    
+    // Auto-resize the operation details column for long text
+    sheet.autoResizeColumn(9);
+    
+    Logger.log('Data saved to All Patients sheet at row ' + targetRow);
+    
+    return sheet;
+    
+  } catch (error) {
+    throw new Error("Failed to save to All Patients sheet: " + error.message);
+  }
+}
+
+// Format a data row with proper styling
+function formatDataRow(sheet, rowNumber) {
+  try {
+    // Format timestamp column (A)
+    var timestampCell = sheet.getRange(rowNumber, 1);
+    timestampCell.setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    
+    // Format payment column (H)
+    var paymentCell = sheet.getRange(rowNumber, 8);
+    paymentCell.setNumberFormat('"EGP" #,##0.00');
+    
+    // Format age column (C) if it's a number
+    var ageCell = sheet.getRange(rowNumber, 3);
+    var ageValue = ageCell.getValue();
+    if (!isNaN(ageValue) && ageValue !== '') {
+      ageCell.setNumberFormat('0');
+    }
+    
+    // Add light gray background to operation details for better readability
+    var detailsCell = sheet.getRange(rowNumber, 9);
+    detailsCell.setWrap(true);
+    
+    // Add alternating row colors for better readability
+    if (rowNumber % 2 === 0) {
+      var rowRange = sheet.getRange(rowNumber, 1, 1, 10);
+      rowRange.setBackground('#f8f9fa'); // Light gray for even rows
+    }
+    
+  } catch (error) {
+    Logger.log('Warning: Could not format row ' + rowNumber + ': ' + error.message);
+  }
+}
+
+// ============================================
+// HELPER FUNCTIONS
+// ============================================
+
+// Create a JSON response
+function createJSONResponse(data) {
+  return ContentService
+    .createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// Create an error response
+function createErrorResponse(error) {
+  var errorData = {
+    error: true,
+    message: error.toString(),
+    stack: error.stack || '',
+    timestamp: new Date().toISOString()
+  };
+  
+  // Log the error for debugging
+  Logger.log('ERROR: ' + JSON.stringify(errorData));
+  
+  return createJSONResponse(errorData);
+}
+
+// Format date for display
+function formatDate(date) {
+  try {
+    if (!date) return '';
+    
+    var d = new Date(date);
+    
+    // Check if date is valid
+    if (isNaN(d.getTime())) return '';
+    
+    return d.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
+    
+  } catch (error) {
+    return '';
+  }
+}
+
+// ============================================
+// UTILITY FUNCTIONS (Optional - for maintenance)
+// ============================================
+
+// Get statistics about the database
+function getDatabaseStats() {
+  try {
+    var spreadsheet = openSpreadsheet();
+    var sheets = spreadsheet.getSheets();
+    var stats = {
+      totalSheets: sheets.length,
+      sheets: [],
+      totalPatients: 0,
+      lastUpdated: new Date().toISOString()
+    };
+    
+    sheets.forEach(function(sheet) {
+      var sheetName = sheet.getName();
+      var rowCount = sheet.getLastRow() - 1; // Subtract header row
+      if (rowCount < 0) rowCount = 0;
+      
+      stats.sheets.push({
+        name: sheetName,
+        patients: rowCount,
+        isAllPatients: sheetName === 'All Patients'
+      });
+      
+      if (sheetName !== 'All Patients') {
+        stats.totalPatients += rowCount;
+      }
+    });
+    
+    Logger.log(JSON.stringify(stats, null, 2));
+    return stats;
+    
+  } catch (error) {
+    Logger.log('Error getting stats: ' + error);
+    return null;
+  }
+}
+
+// Backup function (creates a backup of the spreadsheet)
+function createBackup() {
+  try {
+    var spreadsheet = openSpreadsheet();
+    var date = new Date();
+    var backupName = 'Backup_' + spreadsheet.getName() + '_' + 
+                     date.getFullYear() + '-' + 
+                     (date.getMonth() + 1) + '-' + 
+                     date.getDate();
+    
+    // Create a copy
+    var backup = DriveApp.getFileById(spreadsheet.getId()).makeCopy(backupName);
+    
+    Logger.log('Backup created: ' + backup.getName());
+    return backup.getUrl();
+    
+  } catch (error) {
+    Logger.log('Backup failed: ' + error);
+    return null;
+  }
+}
+
+// Clear test data (for development only)
+function clearTestData() {
+  // WARNING: This will delete all data except headers
+  // Only use in development!
+  
+  try {
+    var spreadsheet = openSpreadsheet();
+    var sheets = spreadsheet.getSheets();
+    
+    sheets.forEach(function(sheet) {
+      var lastRow = sheet.getLastRow();
+      if (lastRow > 1) {
+        sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).clearContent();
+        Logger.log('Cleared data from ' + sheet.getName());
+      }
+    });
+    
+    return 'All test data cleared';
+    
+  } catch (error) {
+    return 'Error clearing data: ' + error;
+  }
+}
+
+// ============================================
+// TEST FUNCTION (for debugging)
+// ============================================
+
+function testConnection() {
+  try {
+    var spreadsheet = openSpreadsheet();
+    var sheetNames = spreadsheet.getSheets().map(function(sheet) {
+      return sheet.getName();
+    });
+    
+    return {
+      success: true,
+      message: "Connected successfully to spreadsheet",
+      spreadsheetId: spreadsheet.getId(),
+      sheets: sheetNames,
+      sheetCount: sheetNames.length,
+      timestamp: new Date().toISOString()
+    };
+    
+  } catch (error) {
+    return {
+      success: false,
+      message: "Connection failed: " + error.message
+    };
+  }
+}
